@@ -4,6 +4,8 @@ A lightweight, minimalist, dark-mode **Mission Control** web application that vi
 
 Built to sit cleanly behind a forward-auth reverse proxy (such as Authelia + Caddy) with zero built-in authentication, zero telemetry, and strictly read-only SQLite access.
 
+![OrbitalWatch Mission Control UI](docs/screenshot.png)
+
 ---
 
 ## Features

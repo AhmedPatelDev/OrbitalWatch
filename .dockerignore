@@ -12,6 +12,7 @@ backend/.venv
 backend/venv
 *.md
 LICENSE
+docs
 *.db
 *.sqlite
 *.sqlite3
