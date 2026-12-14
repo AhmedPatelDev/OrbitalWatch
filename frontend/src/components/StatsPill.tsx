@@ -1,0 +1,81 @@
+import type { ConnectionStatus, EventCounts } from "../types";
+
+interface StatsPillProps {
+  counts: EventCounts;
+  connectionStatus: ConnectionStatus;
+  demoMode: boolean;
+  windowLabel: string;
+}
+
+const STATUS_META: Record<
+  ConnectionStatus,
+  { dotClass: string; pingClass: string; title: string }
+> = {
+  connected: {
+    dotClass: "bg-emerald-400",
+    pingClass: "bg-emerald-400/70 animate-ping",
+    title: "Live stream connected",
+  },
+  connecting: {
+    dotClass: "bg-amber-400",
+    pingClass: "bg-amber-400/60 animate-ping",
+    title: "Connecting to live stream",
+  },
+  reconnecting: {
+    dotClass: "bg-rose-500",
+    pingClass: "bg-rose-500/60 animate-ping",
+    title: "Reconnecting to live stream",
+  },
+};
+
+export function StatsPill({
+  counts,
+  connectionStatus,
+  demoMode,
+  windowLabel,
+}: StatsPillProps) {
+  const status = STATUS_META[connectionStatus];
+
+  return (
+    <div
+      className="pointer-events-auto inline-flex items-center gap-3 rounded-full border border-white/10 bg-[#0a0f1a]/75 px-3.5 py-2 text-xs text-slate-200 shadow-2xl shadow-black/60 backdrop-blur-md"
+      title={status.title}
+    >
+      <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center">
+        <span className={`absolute inline-flex h-full w-full rounded-full opacity-75 ${status.pingClass}`} />
+        <span className={`relative inline-flex h-2 w-2 rounded-full ${status.dotClass}`} />
+      </span>
+
+      <div className="flex items-baseline gap-1.5">
+        <span className="font-mono text-sm font-semibold tabular-nums text-white">
+          {counts.total.toLocaleString()}
+        </span>
+        <span className="text-[11px] uppercase tracking-wider text-slate-400">
+          {windowLabel}
+        </span>
+      </div>
+
+      <span className="h-3.5 w-px bg-white/10" aria-hidden="true" />
+
+      <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums">
+        <span className="inline-flex items-center gap-1.5 text-cyan-300" title="CrowdSec alerts">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#00e5ff] shadow-[0_0_6px_#00e5ff]" />
+          <span>{counts.crowdsec.toLocaleString()}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-amber-300" title="Fail2ban bans">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#ff6d00] shadow-[0_0_6px_#ff6d00]" />
+          <span>{counts.fail2ban.toLocaleString()}</span>
+        </span>
+      </div>
+
+      {demoMode && (
+        <>
+          <span className="h-3.5 w-px bg-white/10" aria-hidden="true" />
+          <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-widest text-cyan-300">
+            Demo
+          </span>
+        </>
+      )}
+    </div>
+  );
+}

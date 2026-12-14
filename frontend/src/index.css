@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #05080f;
+  color: #e2e8f0;
+  overflow: hidden;
+}
+
+/* Minimalist tactical scrollbar for the attack feed */
+.orbital-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.orbital-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.orbital-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}
+
+.orbital-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 229, 255, 0.45);
+}
+
+/* Override default globe.gl tooltip spacing cleanly */
+.scene-tooltip {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}

@@ -1,0 +1,40 @@
+services:
+  orbitalwatch:
+    image: ghcr.io/ahmedpateldev/orbitalwatch:latest
+    container_name: orbitalwatch
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # Target home coordinates for incoming attack arcs
+      HOME_LAT: "53.75"
+      HOME_LON: "-2.48"
+      HOME_LABEL: "Home"
+
+      # Optional read-only database paths (set to "" to disable a source)
+      CROWDSEC_DB_PATH: "/data/crowdsec/crowdsec.db"
+      FAIL2BAN_DB_PATH: "/data/fail2ban/fail2ban.sqlite3"
+
+      # Optional MaxMind / DB-IP City MMDB (falls back to cached ip-api.com if absent)
+      GEOIP_DB_PATH: "/data/geoip/GeoLite2-City.mmdb"
+
+      # Polling interval (seconds) and maximum simultaneously rendered arcs
+      POLL_INTERVAL: "5"
+      MAX_ARCS: "100"
+
+      # Set to "true" to test with simulated global attack arcs without mounting DBs
+      DEMO_MODE: "false"
+      LOG_LEVEL: "INFO"
+    volumes:
+      # Mount host databases strictly read-only (:ro)
+      - /var/lib/crowdsec/data/crowdsec.db:/data/crowdsec/crowdsec.db:ro
+      - /var/lib/fail2ban/fail2ban.sqlite3:/data/fail2ban/fail2ban.sqlite3:ro
+      # Optional local GeoIP database:
+      # - /usr/share/GeoIP/GeoLite2-City.mmdb:/data/geoip/GeoLite2-City.mmdb:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
