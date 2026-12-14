@@ -2,8 +2,10 @@ import { useCallback, useRef, useState } from "react";
 import { AttackFeed } from "./components/AttackFeed";
 import { FilterControls } from "./components/FilterControls";
 import { GlobeCanvas } from "./components/GlobeCanvas";
+import { Map2DCanvas } from "./components/Map2DCanvas";
 import { StatsPill } from "./components/StatsPill";
 import { useAttackStream } from "./hooks/useAttackStream";
+import { usePreferences } from "./hooks/usePreferences";
 import type { AttackEvent, FocusTarget } from "./types";
 
 export default function App() {
@@ -21,6 +23,9 @@ export default function App() {
     feedEvents,
     latestArrival,
   } = useAttackStream();
+
+  const { viewMode, setViewMode, animationsEnabled, toggleAnimations } =
+    usePreferences();
 
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -50,14 +55,27 @@ export default function App() {
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#05080f]">
-      {/* Full-bleed 3D WebGL globe */}
-      <GlobeCanvas
-        arcs={activeArcs}
-        home={home}
-        latestArrival={latestArrival}
-        focusTarget={focusTarget}
-        onSelectArc={handleSelectEvent}
-      />
+      {/* Full-bleed 3D WebGL globe or 2D Flat Map */}
+      {viewMode === "3d" ? (
+        <GlobeCanvas
+          arcs={activeArcs}
+          home={home}
+          latestArrival={latestArrival}
+          focusTarget={focusTarget}
+          animationsEnabled={animationsEnabled}
+          onSelectArc={handleSelectEvent}
+        />
+      ) : (
+        <Map2DCanvas
+          arcs={activeArcs}
+          home={home}
+          latestArrival={latestArrival}
+          focusTarget={focusTarget}
+          selectedEventId={selectedEventId}
+          animationsEnabled={animationsEnabled}
+          onSelectArc={handleSelectEvent}
+        />
+      )}
 
       {/* Subtle vignette around viewport edges for HUD legibility */}
       <div
@@ -73,6 +91,7 @@ export default function App() {
             connectionStatus={connectionStatus}
             demoMode={demoMode}
             windowLabel={timeWindow.toUpperCase()}
+            animationsEnabled={animationsEnabled}
           />
 
           <FilterControls
@@ -80,6 +99,10 @@ export default function App() {
             onWindowChange={setTimeWindow}
             sources={sources}
             onToggleSource={toggleSource}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            animationsEnabled={animationsEnabled}
+            onToggleAnimations={toggleAnimations}
             onRecenterHome={handleRecenterHome}
           />
         </div>

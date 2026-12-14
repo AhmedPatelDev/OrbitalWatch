@@ -5,6 +5,7 @@ interface StatsPillProps {
   connectionStatus: ConnectionStatus;
   demoMode: boolean;
   windowLabel: string;
+  animationsEnabled: boolean;
 }
 
 const STATUS_META: Record<
@@ -13,17 +14,17 @@ const STATUS_META: Record<
 > = {
   connected: {
     dotClass: "bg-emerald-400",
-    pingClass: "bg-emerald-400/70 animate-ping",
+    pingClass: "bg-emerald-400/70",
     title: "Live stream connected",
   },
   connecting: {
     dotClass: "bg-amber-400",
-    pingClass: "bg-amber-400/60 animate-ping",
+    pingClass: "bg-amber-400/60",
     title: "Connecting to live stream",
   },
   reconnecting: {
     dotClass: "bg-rose-500",
-    pingClass: "bg-rose-500/60 animate-ping",
+    pingClass: "bg-rose-500/60",
     title: "Reconnecting to live stream",
   },
 };
@@ -33,6 +34,7 @@ export function StatsPill({
   connectionStatus,
   demoMode,
   windowLabel,
+  animationsEnabled,
 }: StatsPillProps) {
   const status = STATUS_META[connectionStatus];
 
@@ -42,7 +44,11 @@ export function StatsPill({
       title={status.title}
     >
       <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center">
-        <span className={`absolute inline-flex h-full w-full rounded-full opacity-75 ${status.pingClass}`} />
+        {animationsEnabled && (
+          <span
+            className={`absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping ${status.pingClass}`}
+          />
+        )}
         <span className={`relative inline-flex h-2 w-2 rounded-full ${status.dotClass}`} />
       </span>
 

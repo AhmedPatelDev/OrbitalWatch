@@ -2,6 +2,8 @@ export type AttackSource = "crowdsec" | "fail2ban";
 
 export type TimeWindow = "1h" | "24h" | "7d";
 
+export type ViewMode = "3d" | "2d";
+
 export type ConnectionStatus = "connecting" | "connected" | "reconnecting";
 
 export interface AttackEvent {

@@ -11,6 +11,7 @@ interface GlobeCanvasProps {
   home: HomeLocation;
   latestArrival: LatestArrival | null;
   focusTarget: FocusTarget | null;
+  animationsEnabled: boolean;
   onSelectArc?: (event: AttackEvent) => void;
 }
 
@@ -82,12 +83,15 @@ export function GlobeCanvas({
   home,
   latestArrival,
   focusTarget,
+  animationsEnabled,
   onSelectArc,
 }: GlobeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const globeRef = useRef<GlobeInstance | null>(null);
   const isHoveringRef = useRef(false);
   const isDraggingRef = useRef(false);
+  const animationsEnabledRef = useRef(animationsEnabled);
+  animationsEnabledRef.current = animationsEnabled;
   const onSelectArcRef = useRef(onSelectArc);
   onSelectArcRef.current = onSelectArc;
 
@@ -105,7 +109,7 @@ export function GlobeCanvas({
     const container = containerRef.current;
     if (!container) return;
 
-    const globe = new Globe(container, { animateIn: true });
+    const globe = new Globe(container, { animateIn: animationsEnabledRef.current });
     globeRef.current = globe;
 
     globe.renderer().setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -197,7 +201,7 @@ export function GlobeCanvas({
 
     // Camera & OrbitControls tuning
     const controls = globe.controls();
-    controls.autoRotate = true;
+    controls.autoRotate = animationsEnabledRef.current;
     controls.autoRotateSpeed = 0.35;
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
@@ -205,7 +209,8 @@ export function GlobeCanvas({
     controls.maxDistance = 520;
 
     const syncRotation = () => {
-      controls.autoRotate = !isHoveringRef.current && !isDraggingRef.current;
+      controls.autoRotate =
+        animationsEnabledRef.current && !isHoveringRef.current && !isDraggingRef.current;
     };
 
     const handleControlStart = () => {
@@ -253,9 +258,37 @@ export function GlobeCanvas({
     };
   }, [countryFeatures]);
 
+  // Toggle globe rotation, arc dashes, and rings dynamically when Animations changes
+  useEffect(() => {
+    const globe = globeRef.current;
+    if (!globe) return;
+
+    const controls = globe.controls();
+    controls.autoRotate =
+      animationsEnabled && !isHoveringRef.current && !isDraggingRef.current;
+
+    if (animationsEnabled) {
+      globe
+        .arcDashLength(0.42)
+        .arcDashGap(0.58)
+        .arcDashInitialGap((d) => (d as ArcDatum).dashOffset)
+        .arcDashAnimateTime((d) => (d as ArcDatum).animateTime)
+        .arcsTransitionDuration(250);
+    } else {
+      setBurstRings([]);
+      globe
+        .arcDashLength(1)
+        .arcDashGap(0)
+        .arcDashInitialGap(0)
+        .arcDashAnimateTime(0)
+        .arcsTransitionDuration(0)
+        .ringsData([]);
+    }
+  }, [animationsEnabled]);
+
   // Trigger a pulsing ring at Home whenever a new real-time attack arrives
   useEffect(() => {
-    if (!latestArrival) return;
+    if (!latestArrival || !animationsEnabled) return;
     const { seq, event } = latestArrival;
     const ringId = `arrival-${seq}`;
     const color = event.source === "crowdsec" ? "#00e5ff" : "#ff6d00";
@@ -278,9 +311,9 @@ export function GlobeCanvas({
     }, 3000);
 
     return () => window.clearTimeout(timer);
-  }, [latestArrival, home.lat, home.lon]);
+  }, [latestArrival, home.lat, home.lon, animationsEnabled]);
 
-  // Smoothly focus camera and pulse a target ring on feed click or Home recenter
+  // Smoothly (or instantly) focus camera and pulse a target ring on feed click or Home recenter
   useEffect(() => {
     if (!focusTarget || !globeRef.current) return;
     globeRef.current.pointOfView(
@@ -289,8 +322,10 @@ export function GlobeCanvas({
         lng: focusTarget.lng,
         altitude: focusTarget.altitude ?? 1.85,
       },
-      950
+      animationsEnabled ? 950 : 0
     );
+
+    if (!animationsEnabled) return;
 
     const ringId = `focus-${focusTarget.nonce}`;
     setBurstRings((prev) => [
@@ -311,7 +346,7 @@ export function GlobeCanvas({
     }, 2800);
 
     return () => window.clearTimeout(timer);
-  }, [focusTarget]);
+  }, [focusTarget, animationsEnabled]);
 
   // Sync arcs, points, rings, and home marker into globe.gl
   useEffect(() => {
@@ -364,9 +399,9 @@ export function GlobeCanvas({
     globe
       .arcsData(arcData)
       .pointsData([homePoint, ...originPoints])
-      .ringsData([ambientHomeRing, ...burstRings])
+      .ringsData(animationsEnabled ? [ambientHomeRing, ...burstRings] : [])
       .htmlElementsData([home]);
-  }, [arcs, home, burstRings]);
+  }, [arcs, home, burstRings, animationsEnabled]);
 
   return (
     <div

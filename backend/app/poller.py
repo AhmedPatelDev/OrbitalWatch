@@ -171,14 +171,37 @@ class EventHub:
         # on incremental polls, emit chronological order so SSE feed updates naturally.
         combined.sort(key=lambda item: float(item["epoch"]), reverse=initial)
 
+        cs_loaded = 0
+        f2b_loaded = 0
+        geoip_dropped = 0
+
         for raw in combined:
             if self._stop_event.is_set():
                 break
             if raw["id"] in self._events:
                 continue
             event = await self._materialize_raw(raw)
-            if event is not None:
-                self.add_event(event, broadcast=not initial)
+            if event is None:
+                geoip_dropped += 1
+                continue
+            if self.add_event(event, broadcast=not initial):
+                if event.source == "crowdsec":
+                    cs_loaded += 1
+                elif event.source == "fail2ban":
+                    f2b_loaded += 1
+
+        if initial:
+            logger.info(
+                "Loaded %d CrowdSec events, %d Fail2ban events (%d dropped due to missing GeoIP)",
+                cs_loaded,
+                f2b_loaded,
+                geoip_dropped,
+            )
+            if geoip_dropped > 0:
+                logger.warning(
+                    "%d initial events were dropped because GeoIP coordinates could not be resolved",
+                    geoip_dropped,
+                )
 
     async def _run_loop(self) -> None:
         if self.settings.demo_mode:

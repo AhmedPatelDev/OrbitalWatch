@@ -39,3 +39,34 @@ body,
   padding: 0 !important;
   box-shadow: none !important;
 }
+
+@keyframes orbital-arc-flow {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes orbital-pulse-ring {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+.orbital-arc-animated {
+  stroke-dasharray: 10 14;
+  animation: orbital-arc-flow 1.8s linear infinite;
+}
+
+.orbital-ring-animated {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: orbital-pulse-ring 2.2s ease-out infinite;
+}
