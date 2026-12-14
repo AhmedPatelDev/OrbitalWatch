@@ -66,6 +66,8 @@ class Settings:
     demo_mode: bool
     static_dir: str
     log_level: str
+    caddy_log_path: Optional[str] = None
+    caddy_tail_dedupe_seconds: int = 5
 
 
 def load_settings() -> Settings:
@@ -101,6 +103,10 @@ def load_settings() -> Settings:
     static_dir = (os.getenv("STATIC_DIR") or "/app/static").strip() or "/app/static"
     log_level = (os.getenv("LOG_LEVEL") or "INFO").strip().upper() or "INFO"
 
+    caddy_raw = os.getenv("CADDY_LOG_PATH")
+    caddy_log_path = caddy_raw.strip() if caddy_raw and caddy_raw.strip() else None
+    caddy_tail_dedupe_seconds = _parse_int("CADDY_TAIL_DEDUPE_SECONDS", default=5, minimum=0)
+
     return Settings(
         home_lat=home_lat,
         home_lon=home_lon,
@@ -113,4 +119,6 @@ def load_settings() -> Settings:
         demo_mode=demo_mode,
         static_dir=static_dir,
         log_level=log_level,
+        caddy_log_path=caddy_log_path,
+        caddy_tail_dedupe_seconds=caddy_tail_dedupe_seconds,
     )

@@ -25,8 +25,26 @@ class AttackEvent(BaseModel):
     bantime: Optional[int] = None
 
 
+class AccessEvent(BaseModel):
+    """Normalized live HTTP access event parsed from Caddy JSON logs."""
+
+    id: str
+    timestamp: str
+    epoch: float
+    ip: str
+    country: Optional[str] = None
+    city: Optional[str] = None
+    lat: float
+    lon: float
+    host: str
+    method: str
+    uri: str
+    status: int
+    duration: float = 0.0
+
+
 class HomeLocation(BaseModel):
-    """Target home coordinates for incoming attack arcs."""
+    """Target home coordinates for incoming arcs."""
 
     lat: float
     lon: float
@@ -52,10 +70,22 @@ class EventsResponse(BaseModel):
     events: list[AttackEvent]
 
 
+class AccessRecentResponse(BaseModel):
+    """Payload returned by GET /api/access/recent."""
+
+    enabled: bool
+    home: HomeLocation
+    max_arcs: int
+    demo_mode: bool
+    hosts: list[str]
+    events: list[AccessEvent]
+
+
 class ConfigResponse(BaseModel):
     """Payload returned by GET /api/config."""
 
     home: HomeLocation
     max_arcs: int
     demo_mode: bool
+    access_enabled: bool
     sources: dict[str, bool]

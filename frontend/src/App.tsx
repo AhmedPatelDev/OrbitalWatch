@@ -1,14 +1,27 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Activity, ShieldAlert } from "lucide-react";
+import { AccessFeed } from "./components/AccessFeed";
 import { AttackFeed } from "./components/AttackFeed";
 import { FilterControls } from "./components/FilterControls";
 import { GlobeCanvas } from "./components/GlobeCanvas";
 import { Map2DCanvas } from "./components/Map2DCanvas";
 import { StatsPill } from "./components/StatsPill";
+import { useAccessStream } from "./hooks/useAccessStream";
 import { useAttackStream } from "./hooks/useAttackStream";
 import { usePreferences } from "./hooks/usePreferences";
-import type { AttackEvent, FocusTarget } from "./types";
+import type { ArrivalPulse, FocusTarget, VisualArc } from "./types";
+import { accessToVisualArc, attackToVisualArc } from "./utils/arcColors";
 
 export default function App() {
+  const {
+    viewMode,
+    setViewMode,
+    appMode,
+    setAppMode,
+    animationsEnabled,
+    toggleAnimations,
+  } = usePreferences();
+
   const {
     timeWindow,
     setTimeWindow,
@@ -16,31 +29,68 @@ export default function App() {
     toggleSource,
     home,
     demoMode,
-    connectionStatus,
-    loading,
-    counts,
-    activeArcs,
-    feedEvents,
-    latestArrival,
+    connectionStatus: threatConnectionStatus,
+    loading: threatLoading,
+    counts: threatCounts,
+    activeArcs: threatArcEvents,
+    feedEvents: threatFeedEvents,
+    latestArrival: threatLatestArrival,
   } = useAttackStream();
 
-  const { viewMode, setViewMode, animationsEnabled, toggleAnimations } =
-    usePreferences();
+  const accessStream = useAccessStream(appMode === "access");
+
+  // Fall back cleanly to THREATS mode if CADDY_LOG_PATH is not configured on backend
+  const effectiveMode = accessStream.enabled ? appMode : "threats";
 
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const focusNonceRef = useRef(0);
 
-  const handleSelectEvent = useCallback((evt: AttackEvent) => {
-    setSelectedEventId(evt.id);
+  const threatVisualArcs = useMemo(
+    () => threatArcEvents.map(attackToVisualArc),
+    [threatArcEvents]
+  );
+
+  const accessVisualArcs = useMemo(
+    () => accessStream.activeAccessEvents.map(accessToVisualArc),
+    [accessStream.activeAccessEvents]
+  );
+
+  const activeVisualArcs =
+    effectiveMode === "access" ? accessVisualArcs : threatVisualArcs;
+
+  const threatArrivalPulse = useMemo<ArrivalPulse | null>(() => {
+    if (!threatLatestArrival) return null;
+    return {
+      seq: threatLatestArrival.seq,
+      color: threatLatestArrival.event.source === "crowdsec" ? "#00e5ff" : "#ff6d00",
+    };
+  }, [threatLatestArrival]);
+
+  const activeArrivalPulse =
+    effectiveMode === "access" ? accessStream.latestArrival : threatArrivalPulse;
+
+  const focusCoordinates = useCallback((id: string, lat: number, lon: number) => {
+    setSelectedEventId(id);
     focusNonceRef.current += 1;
     setFocusTarget({
-      lat: evt.lat,
-      lng: evt.lon,
+      lat,
+      lng: lon,
       altitude: 1.75,
       nonce: focusNonceRef.current,
     });
   }, []);
+
+  const handleSelectArc = useCallback(
+    (arc: VisualArc) => focusCoordinates(arc.id, arc.lat, arc.lon),
+    [focusCoordinates]
+  );
+
+  const handleSelectGeoEvent = useCallback(
+    (evt: { id: string; lat: number; lon: number }) =>
+      focusCoordinates(evt.id, evt.lat, evt.lon),
+    [focusCoordinates]
+  );
 
   const handleRecenterHome = useCallback(() => {
     setSelectedEventId(null);
@@ -58,22 +108,22 @@ export default function App() {
       {/* Full-bleed 3D WebGL globe or 2D Flat Map */}
       {viewMode === "3d" ? (
         <GlobeCanvas
-          arcs={activeArcs}
+          arcs={activeVisualArcs}
           home={home}
-          latestArrival={latestArrival}
+          latestArrival={activeArrivalPulse}
           focusTarget={focusTarget}
           animationsEnabled={animationsEnabled}
-          onSelectArc={handleSelectEvent}
+          onSelectArc={handleSelectArc}
         />
       ) : (
         <Map2DCanvas
-          arcs={activeArcs}
+          arcs={activeVisualArcs}
           home={home}
-          latestArrival={latestArrival}
+          latestArrival={activeArrivalPulse}
           focusTarget={focusTarget}
           selectedEventId={selectedEventId}
           animationsEnabled={animationsEnabled}
-          onSelectArc={handleSelectEvent}
+          onSelectArc={handleSelectArc}
         />
       )}
 
@@ -86,19 +136,73 @@ export default function App() {
       {/* Minimal Floating Mission Control HUD */}
       <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <StatsPill
-            counts={counts}
-            connectionStatus={connectionStatus}
-            demoMode={demoMode}
-            windowLabel={timeWindow.toUpperCase()}
-            animationsEnabled={animationsEnabled}
-          />
+          {/* Top-Left: Mode Switcher + Stats Pill */}
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+            {accessStream.enabled && (
+              <div
+                className="inline-flex items-center rounded-full border border-white/10 bg-[#0a0f1a]/75 p-0.5 shadow-2xl shadow-black/60 backdrop-blur-md"
+                role="group"
+                aria-label="Mission control mode"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedEventId(null);
+                    setAppMode("threats");
+                  }}
+                  aria-pressed={effectiveMode === "threats"}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium tracking-wider transition-colors ${
+                    effectiveMode === "threats"
+                      ? "bg-cyan-400/15 text-cyan-300 ring-1 ring-inset ring-cyan-400/35"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <ShieldAlert className="h-3 w-3" />
+                  <span>THREATS</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedEventId(null);
+                    setAppMode("access");
+                  }}
+                  aria-pressed={effectiveMode === "access"}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium tracking-wider transition-colors ${
+                    effectiveMode === "access"
+                      ? "bg-[#00e676]/15 text-[#00e676] ring-1 ring-inset ring-[#00e676]/35"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <Activity className="h-3 w-3" />
+                  <span>LIVE ACCESS</span>
+                </button>
+              </div>
+            )}
+
+            <StatsPill
+              mode={effectiveMode}
+              threatCounts={threatCounts}
+              accessCounts={accessStream.counts}
+              connectionStatus={
+                effectiveMode === "access"
+                  ? accessStream.connectionStatus
+                  : threatConnectionStatus
+              }
+              demoMode={demoMode}
+              windowLabel={timeWindow.toUpperCase()}
+              animationsEnabled={animationsEnabled}
+            />
+          </div>
 
           <FilterControls
+            mode={effectiveMode}
             timeWindow={timeWindow}
             onWindowChange={setTimeWindow}
             sources={sources}
             onToggleSource={toggleSource}
+            hosts={accessStream.hosts}
+            selectedHost={accessStream.selectedHost}
+            onSelectHost={accessStream.setSelectedHost}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
             animationsEnabled={animationsEnabled}
@@ -108,12 +212,21 @@ export default function App() {
         </div>
 
         <div className="flex items-end justify-start">
-          <AttackFeed
-            events={feedEvents}
-            selectedEventId={selectedEventId}
-            onSelectEvent={handleSelectEvent}
-            loading={loading}
-          />
+          {effectiveMode === "access" ? (
+            <AccessFeed
+              events={accessStream.feedEvents}
+              selectedEventId={selectedEventId}
+              onSelectEvent={handleSelectGeoEvent}
+              loading={accessStream.loading}
+            />
+          ) : (
+            <AttackFeed
+              events={threatFeedEvents}
+              selectedEventId={selectedEventId}
+              onSelectEvent={handleSelectGeoEvent}
+              loading={threatLoading}
+            />
+          )}
         </div>
       </div>
     </main>

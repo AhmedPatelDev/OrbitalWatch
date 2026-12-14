@@ -14,9 +14,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from .access_hub import AccessHub
 from .config import Settings, load_settings
 from .geoip import GeoIPResolver
-from .models import ConfigResponse, EventsResponse, HomeLocation
+from .models import AccessRecentResponse, ConfigResponse, EventsResponse, HomeLocation
 from .poller import WINDOW_SECONDS, EventHub
 
 
@@ -44,14 +45,17 @@ logger = logging.getLogger("orbitalwatch.api")
 
 geoip_resolver = GeoIPResolver(settings.geoip_db_path)
 event_hub = EventHub(settings=settings, geoip=geoip_resolver)
+access_hub = AccessHub(settings=settings, geoip=geoip_resolver)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await event_hub.start()
+    await access_hub.start()
     try:
         yield
     finally:
+        await access_hub.stop()
         await event_hub.stop()
         await geoip_resolver.close()
 
@@ -87,21 +91,26 @@ def _home_location() -> HomeLocation:
 @app.get("/api/health")
 async def health() -> dict[str, object]:
     """Liveness and source status endpoint for container healthchecks."""
+    sources = event_hub.source_status()
+    sources["caddy"] = access_hub.is_enabled()
     return {
         "status": "ok",
         "demo_mode": settings.demo_mode,
-        "sources": event_hub.source_status(),
+        "sources": sources,
     }
 
 
 @app.get("/api/config", response_model=ConfigResponse)
 async def get_config() -> ConfigResponse:
     """Return home coordinates, arc cap, and source availability."""
+    sources = event_hub.source_status()
+    sources["caddy"] = access_hub.is_enabled()
     return ConfigResponse(
         home=_home_location(),
         max_arcs=settings.max_arcs,
         demo_mode=settings.demo_mode,
-        sources=event_hub.source_status(),
+        access_enabled=access_hub.is_enabled(),
+        sources=sources,
     )
 
 
@@ -172,6 +181,63 @@ async def stream_events(request: Request) -> StreamingResponse:
 
     return StreamingResponse(
         event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.get("/api/access/recent", response_model=AccessRecentResponse)
+async def get_recent_access(
+    limit: int = Query(default=100, ge=1, le=500),
+    host: Optional[str] = Query(default=None),
+) -> AccessRecentResponse:
+    """Return recent live Caddy HTTP access events."""
+    events, hosts = access_hub.get_recent(limit=limit, host=host)
+    return AccessRecentResponse(
+        enabled=access_hub.is_enabled(),
+        home=_home_location(),
+        max_arcs=settings.max_arcs,
+        demo_mode=settings.demo_mode,
+        hosts=hosts,
+        events=events,
+    )
+
+
+@app.get("/api/access/stream")
+async def stream_access(request: Request) -> StreamingResponse:
+    """Stream real-time Caddy HTTP access events over Server-Sent Events."""
+    queue = access_hub.subscribe()
+
+    async def access_generator() -> AsyncIterator[str]:
+        try:
+            hello_payload = json.dumps(
+                {
+                    "status": "connected",
+                    "enabled": access_hub.is_enabled(),
+                    "demo_mode": settings.demo_mode,
+                }
+            )
+            yield f"event: connected\ndata: {hello_payload}\n\n"
+
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    yield f"event: access\ndata: {event.model_dump_json()}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        except asyncio.CancelledError:
+            raise
+        finally:
+            access_hub.unsubscribe(queue)
+
+    return StreamingResponse(
+        access_generator(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",

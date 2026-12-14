@@ -5,21 +5,20 @@ import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zo
 import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import countriesTopology from "world-atlas/countries-110m.json";
-import type { LatestArrival } from "../hooks/useAttackStream";
-import type { AttackEvent, FocusTarget, HomeLocation } from "../types";
+import type { ArrivalPulse, FocusTarget, HomeLocation, VisualArc } from "../types";
 
 interface Map2DCanvasProps {
-  arcs: AttackEvent[];
+  arcs: VisualArc[];
   home: HomeLocation;
-  latestArrival: LatestArrival | null;
+  latestArrival: ArrivalPulse | null;
   focusTarget: FocusTarget | null;
   selectedEventId: string | null;
   animationsEnabled: boolean;
-  onSelectArc?: (event: AttackEvent) => void;
+  onSelectArc?: (arc: VisualArc) => void;
 }
 
 interface HoveredArcState {
-  event: AttackEvent;
+  arc: VisualArc;
   x: number;
   y: number;
 }
@@ -46,7 +45,7 @@ export function Map2DCanvas({
   transformRef.current = transform;
   const animFrameRef = useRef<number | null>(null);
   const [hoveredArc, setHoveredArc] = useState<HoveredArcState | null>(null);
-  const [arrivalPulseKey, setArrivalPulseKey] = useState(0);
+  const [arrivalPulse, setArrivalPulse] = useState<ArrivalPulse | null>(null);
 
   const countryFeatures = useMemo(() => {
     const topo = countriesTopology as unknown as Topology<{
@@ -130,10 +129,10 @@ export function Map2DCanvas({
     [projection, home.lon, home.lat]
   );
 
-  // Trigger a brief home ring highlight when an SSE attack arrives
+  // Trigger a brief home ring highlight when an SSE event arrives
   useEffect(() => {
     if (!latestArrival || !animationsEnabled) return;
-    setArrivalPulseKey((k) => k + 1);
+    setArrivalPulse(latestArrival);
   }, [latestArrival, animationsEnabled]);
 
   // Smooth (or instant when animations OFF) pan/zoom on feed click or Home recenter
@@ -203,8 +202,8 @@ export function Map2DCanvas({
     const [hx, hy] = homePoint;
 
     return arcs
-      .map((evt) => {
-        const origin = projection([evt.lon, evt.lat]);
+      .map((item) => {
+        const origin = projection([item.lon, item.lat]);
         if (!origin) return null;
         const [ox, oy] = origin;
         const dx = hx - ox;
@@ -222,11 +221,11 @@ export function Map2DCanvas({
         const cy = midY + ny * offset * sign - Math.min(26, dist * 0.06);
 
         return {
-          event: evt,
+          arc: item,
           ox,
           oy,
           d: `M ${ox.toFixed(1)} ${oy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${hx.toFixed(1)} ${hy.toFixed(1)}`,
-          color: evt.source === "crowdsec" ? "#00e5ff" : "#ff6d00",
+          color: item.color,
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -280,10 +279,10 @@ export function Map2DCanvas({
 
           {/* Attack trajectory curves */}
           <g>
-            {projectedArcs.map(({ event, d, ox, oy, color }) => {
-              const isSelected = event.id === selectedEventId;
+            {projectedArcs.map(({ arc, d, ox, oy, color }) => {
+              const isSelected = arc.id === selectedEventId;
               return (
-                <g key={event.id}>
+                <g key={arc.id}>
                   {/* Subtle base trajectory */}
                   <path
                     d={d}
@@ -327,11 +326,11 @@ export function Map2DCanvas({
                     className="cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onSelectArc?.(event);
+                      onSelectArc?.(arc);
                     }}
                     onMouseMove={(e) => {
                       setHoveredArc({
-                        event,
+                        arc,
                         x: e.clientX,
                         y: e.clientY,
                       });
@@ -348,10 +347,10 @@ export function Map2DCanvas({
             <g transform={`translate(${homePoint[0]}, ${homePoint[1]})`}>
               {animationsEnabled && (
                 <circle
-                  key={arrivalPulseKey}
+                  key={arrivalPulse?.seq ?? 0}
                   r={7 * invScale}
                   fill="none"
-                  stroke="#38bdf8"
+                  stroke={arrivalPulse?.color ?? "#38bdf8"}
                   strokeWidth={1.2 * invScale}
                   className="orbital-ring-animated"
                 />
@@ -402,29 +401,23 @@ export function Map2DCanvas({
           <div className="mb-1 flex items-center gap-1.5">
             <span
               className="h-1.5 w-1.5 rounded-full"
-              style={{
-                backgroundColor:
-                  hoveredArc.event.source === "crowdsec" ? "#00e5ff" : "#ff8f33",
-              }}
+              style={{ backgroundColor: hoveredArc.arc.color }}
             />
             <span
               className="font-semibold tracking-wider"
-              style={{
-                color:
-                  hoveredArc.event.source === "crowdsec" ? "#00e5ff" : "#ff8f33",
-              }}
+              style={{ color: hoveredArc.arc.color }}
             >
-              {hoveredArc.event.source === "crowdsec" ? "CROWDSEC" : "FAIL2BAN"}
+              {hoveredArc.arc.badgeLabel}
             </span>
-            {(hoveredArc.event.city || hoveredArc.event.country) && (
+            {(hoveredArc.arc.city || hoveredArc.arc.country) && (
               <span className="text-slate-400">
-                · {[hoveredArc.event.city, hoveredArc.event.country].filter(Boolean).join(", ")}
+                · {[hoveredArc.arc.city, hoveredArc.arc.country].filter(Boolean).join(", ")}
               </span>
             )}
           </div>
-          <div className="font-semibold text-white">{hoveredArc.event.ip}</div>
+          <div className="font-semibold text-white">{hoveredArc.arc.ip}</div>
           <div className="mt-0.5 text-[10px] text-slate-400">
-            {hoveredArc.event.scenario}
+            {hoveredArc.arc.detail}
           </div>
         </div>
       )}

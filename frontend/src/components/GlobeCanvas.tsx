@@ -3,26 +3,26 @@ import Globe, { type GlobeInstance } from "globe.gl";
 import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import countriesTopology from "world-atlas/countries-110m.json";
-import type { LatestArrival } from "../hooks/useAttackStream";
-import type { AttackEvent, FocusTarget, HomeLocation } from "../types";
+import type { ArrivalPulse, FocusTarget, HomeLocation, VisualArc } from "../types";
 
 interface GlobeCanvasProps {
-  arcs: AttackEvent[];
+  arcs: VisualArc[];
   home: HomeLocation;
-  latestArrival: LatestArrival | null;
+  latestArrival: ArrivalPulse | null;
   focusTarget: FocusTarget | null;
   animationsEnabled: boolean;
-  onSelectArc?: (event: AttackEvent) => void;
+  onSelectArc?: (arc: VisualArc) => void;
 }
 
 interface ArcDatum {
   id: string;
-  event: AttackEvent;
+  arc: VisualArc;
   startLat: number;
   startLng: number;
   endLat: number;
   endLng: number;
-  source: AttackEvent["source"];
+  color: string;
+  tailColor: string;
   dashOffset: number;
   animateTime: number;
 }
@@ -68,14 +68,16 @@ function hashFraction(input: string): number {
 }
 
 function buildRingColorFn(hex: string): (t: number) => string {
-  const isCrowdSec = hex === "#00e5ff";
-  const isFail2ban = hex === "#ff6d00";
-  const rgb = isCrowdSec
-    ? "0, 229, 255"
-    : isFail2ban
-      ? "255, 109, 0"
-      : "56, 189, 248";
-  return (t: number) => `rgba(${rgb}, ${Math.max(0, 1 - t).toFixed(3)})`;
+  const cleaned = hex.replace("#", "");
+  if (cleaned.length === 6) {
+    const r = Number.parseInt(cleaned.slice(0, 2), 16);
+    const g = Number.parseInt(cleaned.slice(2, 4), 16);
+    const b = Number.parseInt(cleaned.slice(4, 6), 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+      return (t: number) => `rgba(${r}, ${g}, ${b}, ${Math.max(0, 1 - t).toFixed(3)})`;
+    }
+  }
+  return (t: number) => `rgba(56, 189, 248, ${Math.max(0, 1 - t).toFixed(3)})`;
 }
 
 export function GlobeCanvas({
@@ -134,11 +136,10 @@ export function GlobeCanvas({
       .arcStartLng((d) => (d as ArcDatum).startLng)
       .arcEndLat((d) => (d as ArcDatum).endLat)
       .arcEndLng((d) => (d as ArcDatum).endLng)
-      .arcColor((d: object) =>
-        (d as ArcDatum).source === "crowdsec"
-          ? ["rgba(0, 229, 255, 0.14)", "#00e5ff"]
-          : ["rgba(255, 109, 0, 0.14)", "#ff6d00"]
-      )
+      .arcColor((d: object) => [
+        (d as ArcDatum).tailColor,
+        (d as ArcDatum).color,
+      ])
       .arcAltitudeAutoScale(0.36)
       .arcStroke(0.55)
       .arcDashLength(0.42)
@@ -147,25 +148,23 @@ export function GlobeCanvas({
       .arcDashAnimateTime((d) => (d as ArcDatum).animateTime)
       .arcsTransitionDuration(250)
       .arcLabel((d: object) => {
-        const evt = (d as ArcDatum).event;
-        const badgeColor = evt.source === "crowdsec" ? "#00e5ff" : "#ff8f33";
-        const sourceLabel = evt.source === "crowdsec" ? "CROWDSEC" : "FAIL2BAN";
-        const locationParts = [evt.city, evt.country].filter(Boolean).join(", ");
+        const item = (d as ArcDatum).arc;
+        const locationParts = [item.city, item.country].filter(Boolean).join(", ");
         return `
           <div style="background:rgba(10,15,26,0.92);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:8px 10px;backdrop-filter:blur(8px);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#e2e8f0;box-shadow:0 10px 25px rgba(0,0,0,0.6);">
             <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-              <span style="display:inline-block;width:6px;height:6px;border-radius:9999px;background:${badgeColor};"></span>
-              <span style="color:${badgeColor};font-weight:600;letter-spacing:0.06em;">${sourceLabel}</span>
+              <span style="display:inline-block;width:6px;height:6px;border-radius:9999px;background:${item.color};"></span>
+              <span style="color:${item.color};font-weight:600;letter-spacing:0.06em;">${escapeHtml(item.badgeLabel)}</span>
               ${locationParts ? `<span style="color:#94a3b8;">· ${escapeHtml(locationParts)}</span>` : ""}
             </div>
-            <div style="color:#ffffff;font-weight:600;">${escapeHtml(evt.ip)}</div>
-            <div style="color:#94a3b8;font-size:10px;margin-top:2px;">${escapeHtml(evt.scenario)}</div>
+            <div style="color:#ffffff;font-weight:600;">${escapeHtml(item.ip)}</div>
+            <div style="color:#94a3b8;font-size:10px;margin-top:2px;">${escapeHtml(item.detail)}</div>
           </div>
         `;
       })
       .onArcClick((arc) => {
-        const evt = (arc as ArcDatum).event;
-        onSelectArcRef.current?.(evt);
+        const item = (arc as ArcDatum).arc;
+        onSelectArcRef.current?.(item);
       })
       // Origin + home surface markers
       .pointLat((d) => (d as PointDatum).lat)
@@ -286,12 +285,11 @@ export function GlobeCanvas({
     }
   }, [animationsEnabled]);
 
-  // Trigger a pulsing ring at Home whenever a new real-time attack arrives
+  // Trigger a pulsing ring at Home whenever a new real-time event arrives
   useEffect(() => {
     if (!latestArrival || !animationsEnabled) return;
-    const { seq, event } = latestArrival;
+    const { seq, color } = latestArrival;
     const ringId = `arrival-${seq}`;
-    const color = event.source === "crowdsec" ? "#00e5ff" : "#ff6d00";
 
     setBurstRings((prev) => [
       ...prev.slice(-8),
@@ -353,26 +351,27 @@ export function GlobeCanvas({
     const globe = globeRef.current;
     if (!globe) return;
 
-    const arcData: ArcDatum[] = arcs.map((evt) => {
-      const frac = hashFraction(evt.id);
+    const arcData: ArcDatum[] = arcs.map((item) => {
+      const frac = hashFraction(item.id);
       return {
-        id: evt.id,
-        event: evt,
-        startLat: evt.lat,
-        startLng: evt.lon,
+        id: item.id,
+        arc: item,
+        startLat: item.lat,
+        startLng: item.lon,
         endLat: home.lat,
         endLng: home.lon,
-        source: evt.source,
+        color: item.color,
+        tailColor: item.tailColor,
         dashOffset: frac,
         animateTime: 1850 + Math.round(frac * 750),
       };
     });
 
-    const originPoints: PointDatum[] = arcs.map((evt) => ({
-      id: evt.id,
-      lat: evt.lat,
-      lng: evt.lon,
-      color: evt.source === "crowdsec" ? "rgba(0, 229, 255, 0.8)" : "rgba(255, 109, 0, 0.8)",
+    const originPoints: PointDatum[] = arcs.map((item) => ({
+      id: item.id,
+      lat: item.lat,
+      lng: item.lon,
+      color: item.color,
       radius: 0.22,
       altitude: 0.005,
     }));

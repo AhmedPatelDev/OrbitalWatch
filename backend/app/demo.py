@@ -8,9 +8,10 @@ import time
 from datetime import datetime, timezone
 from typing import Optional
 
-from .models import AttackEvent
+from .models import AccessEvent, AttackEvent
 
 _DEMO_COUNTER = itertools.count(1)
+_ACCESS_DEMO_COUNTER = itertools.count(1)
 
 # (country_code, city, lat, lon, ip_prefix)
 _ORIGIN_HUBS: tuple[tuple[str, str, float, float, str], ...] = (
@@ -134,5 +135,82 @@ def generate_initial_demo_events(now: Optional[float] = None) -> list[AttackEven
     for _ in range(24):
         events.append(generate_demo_event(ref - random.uniform(86500, 604000)))
 
+    events.sort(key=lambda evt: evt.epoch)
+    return events
+
+
+_ACCESS_HOSTS: tuple[str, ...] = (
+    "jellyfin.ahmedpatel.dev",
+    "watch.ahmedpatel.dev",
+    "git.ahmedpatel.dev",
+    "cloud.ahmedpatel.dev",
+    "status.ahmedpatel.dev",
+)
+
+_ACCESS_ROUTES: tuple[tuple[str, str, int, float], ...] = (
+    ("GET", "/", 200, 0.018),
+    ("GET", "/web/index.html", 200, 0.032),
+    ("POST", "/Users/AuthenticateByName", 200, 0.145),
+    ("GET", "/Sessions", 200, 0.024),
+    ("GET", "/api/v1/repos/search", 200, 0.041),
+    ("GET", "/login", 302, 0.012),
+    ("GET", "/remote.php/dav", 207, 0.068),
+    ("GET", "/.env", 403, 0.004),
+    ("GET", "/wp-login.php", 404, 0.006),
+    ("GET", "/admin/config.json", 404, 0.005),
+    ("POST", "/api/v1/webhook", 502, 0.512),
+)
+
+
+def generate_demo_access_event(epoch: Optional[float] = None) -> AccessEvent:
+    """Create a realistic simulated Caddy HTTP access event."""
+    ts = float(epoch if epoch is not None else time.time())
+    seq = next(_ACCESS_DEMO_COUNTER)
+    country, city, base_lat, base_lon, ip_prefix = random.choice(_ORIGIN_HUBS)
+    ip = f"{ip_prefix}.{random.randint(2, 253)}"
+
+    lat = max(-85.0, min(85.0, round(base_lat + random.uniform(-0.35, 0.35), 4)))
+    lon = round(base_lon + random.uniform(-0.35, 0.35), 4)
+    if lon > 180.0:
+        lon -= 360.0
+    elif lon < -180.0:
+        lon += 360.0
+
+    # Weight toward normal 2xx/3xx traffic with occasional 4xx probes and rare 5xx
+    roll = random.random()
+    if roll < 0.72:
+        candidates = [r for r in _ACCESS_ROUTES if 200 <= r[2] < 400]
+    elif roll < 0.94:
+        candidates = [r for r in _ACCESS_ROUTES if 400 <= r[2] < 500]
+    else:
+        candidates = [r for r in _ACCESS_ROUTES if r[2] >= 500]
+
+    method, uri, status, base_dur = random.choice(candidates)
+    duration = round(base_dur * random.uniform(0.6, 1.8), 4)
+
+    return AccessEvent(
+        id=f"demo-acc-{seq}",
+        timestamp=_format_utc(ts),
+        epoch=ts,
+        ip=ip,
+        country=country,
+        city=city,
+        lat=lat,
+        lon=lon,
+        host=random.choice(_ACCESS_HOSTS),
+        method=method,
+        uri=uri,
+        status=status,
+        duration=duration,
+    )
+
+
+def generate_initial_demo_access_events(now: Optional[float] = None) -> list[AccessEvent]:
+    """Seed realistic Caddy live access history across the last 30 minutes."""
+    ref = float(now if now is not None else time.time())
+    events = [
+        generate_demo_access_event(ref - random.uniform(2, 1800))
+        for _ in range(36)
+    ]
     events.sort(key=lambda evt: evt.epoch)
     return events

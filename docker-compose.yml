@@ -15,6 +15,10 @@ services:
       CROWDSEC_DB_PATH: "/data/crowdsec/crowdsec.db"
       FAIL2BAN_DB_PATH: "/data/fail2ban/fail2ban.sqlite3"
 
+      # Optional Caddy v2 JSON access log for Live Access View (leave unset to disable)
+      # CADDY_LOG_PATH: "/data/caddy/access.log"
+      CADDY_TAIL_DEDUPE_SECONDS: "5"
+
       # Optional MaxMind / DB-IP City MMDB (falls back to cached ip-api.com if absent)
       GEOIP_DB_PATH: "/data/geoip/GeoLite2-City.mmdb"
 
@@ -31,6 +35,8 @@ services:
       - /var/lib/fail2ban/fail2ban.sqlite3:/data/fail2ban/fail2ban.sqlite3:ro
       # Optional local GeoIP database:
       # - /usr/share/GeoIP/GeoLite2-City.mmdb:/data/geoip/GeoLite2-City.mmdb:ro
+      # Optional Caddy JSON access log for Live Access View:
+      # - /var/log/caddy/access.log:/data/caddy/access.log:ro
     read_only: true
     tmpfs:
       - /tmp

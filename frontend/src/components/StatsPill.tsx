@@ -1,7 +1,9 @@
-import type { ConnectionStatus, EventCounts } from "../types";
+import type { AccessCounts, AppMode, ConnectionStatus, EventCounts } from "../types";
 
 interface StatsPillProps {
-  counts: EventCounts;
+  mode: AppMode;
+  threatCounts: EventCounts;
+  accessCounts: AccessCounts;
   connectionStatus: ConnectionStatus;
   demoMode: boolean;
   windowLabel: string;
@@ -30,13 +32,16 @@ const STATUS_META: Record<
 };
 
 export function StatsPill({
-  counts,
+  mode,
+  threatCounts,
+  accessCounts,
   connectionStatus,
   demoMode,
   windowLabel,
   animationsEnabled,
 }: StatsPillProps) {
   const status = STATUS_META[connectionStatus];
+  const isAccess = mode === "access";
 
   return (
     <div
@@ -54,25 +59,42 @@ export function StatsPill({
 
       <div className="flex items-baseline gap-1.5">
         <span className="font-mono text-sm font-semibold tabular-nums text-white">
-          {counts.total.toLocaleString()}
+          {(isAccess ? accessCounts.total : threatCounts.total).toLocaleString()}
         </span>
         <span className="text-[11px] uppercase tracking-wider text-slate-400">
-          {windowLabel}
+          {isAccess ? "HITS" : windowLabel}
         </span>
       </div>
 
       <span className="h-3.5 w-px bg-white/10" aria-hidden="true" />
 
-      <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums">
-        <span className="inline-flex items-center gap-1.5 text-cyan-300" title="CrowdSec alerts">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#00e5ff] shadow-[0_0_6px_#00e5ff]" />
-          <span>{counts.crowdsec.toLocaleString()}</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-amber-300" title="Fail2ban bans">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#ff6d00] shadow-[0_0_6px_#ff6d00]" />
-          <span>{counts.fail2ban.toLocaleString()}</span>
-        </span>
-      </div>
+      {isAccess ? (
+        <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums">
+          <span className="inline-flex items-center gap-1.5 text-[#00e676]" title="2xx / 3xx responses">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#00e676] shadow-[0_0_6px_#00e676]" />
+            <span>{accessCounts.ok.toLocaleString()}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-[#ffc145]" title="4xx responses">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#ffab00] shadow-[0_0_6px_#ffab00]" />
+            <span>{accessCounts.warn.toLocaleString()}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-[#ff4d6d]" title="5xx responses">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#ff1744] shadow-[0_0_6px_#ff1744]" />
+            <span>{accessCounts.error.toLocaleString()}</span>
+          </span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums">
+          <span className="inline-flex items-center gap-1.5 text-cyan-300" title="CrowdSec alerts">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#00e5ff] shadow-[0_0_6px_#00e5ff]" />
+            <span>{threatCounts.crowdsec.toLocaleString()}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-amber-300" title="Fail2ban bans">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#ff6d00] shadow-[0_0_6px_#ff6d00]" />
+            <span>{threatCounts.fail2ban.toLocaleString()}</span>
+          </span>
+        </div>
+      )}
 
       {demoMode && (
         <>

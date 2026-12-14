@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ViewMode } from "../types";
+import type { AppMode, ViewMode } from "../types";
 
 const VIEW_MODE_KEY = "orbitalwatch:viewMode";
 const ANIMATIONS_KEY = "orbitalwatch:animationsEnabled";
+const APP_MODE_KEY = "orbitalwatch:appMode";
 
 function getInitialViewMode(): ViewMode {
   try {
@@ -14,6 +15,18 @@ function getInitialViewMode(): ViewMode {
     // ignore storage access errors
   }
   return "3d";
+}
+
+function getInitialAppMode(): AppMode {
+  try {
+    const saved = window.localStorage.getItem(APP_MODE_KEY);
+    if (saved === "threats" || saved === "access") {
+      return saved;
+    }
+  } catch {
+    // ignore storage access errors
+  }
+  return "threats";
 }
 
 function getInitialAnimationsEnabled(): boolean {
@@ -33,6 +46,7 @@ function getInitialAnimationsEnabled(): boolean {
 
 export function usePreferences() {
   const [viewMode, setViewMode] = useState<ViewMode>(getInitialViewMode);
+  const [appMode, setAppMode] = useState<AppMode>(getInitialAppMode);
   const [animationsEnabled, setAnimationsEnabled] = useState<boolean>(
     getInitialAnimationsEnabled
   );
@@ -44,6 +58,14 @@ export function usePreferences() {
       // ignore storage write errors
     }
   }, [viewMode]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(APP_MODE_KEY, appMode);
+    } catch {
+      // ignore storage write errors
+    }
+  }, [appMode]);
 
   useEffect(() => {
     try {
@@ -60,6 +82,8 @@ export function usePreferences() {
   return {
     viewMode,
     setViewMode,
+    appMode,
+    setAppMode,
     animationsEnabled,
     toggleAnimations,
   };
