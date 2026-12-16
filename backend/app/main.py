@@ -192,7 +192,7 @@ async def stream_events(request: Request) -> StreamingResponse:
 
 @app.get("/api/access/recent", response_model=AccessRecentResponse)
 async def get_recent_access(
-    limit: int = Query(default=100, ge=1, le=500),
+    limit: int = Query(default=100, ge=1, le=5000),
     host: Optional[str] = Query(default=None),
 ) -> AccessRecentResponse:
     """Return recent live Caddy HTTP access events."""

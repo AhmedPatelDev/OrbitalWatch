@@ -36,7 +36,7 @@ _IGNORED_URI_PREFIXES: tuple[str, ...] = (
     "/api/health",
 )
 
-_SEED_TAIL_BYTES = 262_144  # 256 KB max read when seeding last 200 lines at startup
+_SEED_TAIL_BYTES = 1_048_576  # 1 MB max read when seeding recent lines at startup
 
 
 def _strip_ip_port(raw_ip: Any) -> Optional[str]:
@@ -236,7 +236,7 @@ class CaddyLogTailer:
             return []
 
         if not self._initialized:
-            return self.open_at_tail(seed_lines=200)
+            return self.open_at_tail(seed_lines=1000)
 
         rotated = st.st_ino != 0 and (st.st_ino, st.st_dev) != self._stat_key
         truncated = st.st_size < self._offset

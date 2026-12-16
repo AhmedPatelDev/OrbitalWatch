@@ -17,7 +17,7 @@ from .sources.caddy import CaddyLogTailer
 
 logger = logging.getLogger("orbitalwatch.access")
 
-_MAX_RING_BUFFER = 500
+_MAX_RING_BUFFER = 5000
 _TAIL_POLL_INTERVAL_SECONDS = 0.5
 
 
@@ -161,7 +161,7 @@ class AccessHub:
         )
 
         try:
-            seeded = await asyncio.to_thread(self.tailer.open_at_tail, 200)
+            seeded = await asyncio.to_thread(self.tailer.open_at_tail, 1000)
             if seeded:
                 loaded, dropped = await self._ingest_batch(seeded, broadcast=False)
                 logger.info(

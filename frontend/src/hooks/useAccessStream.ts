@@ -9,7 +9,7 @@ import type {
 } from "../types";
 import { getAccessStatusColors } from "../utils/arcColors";
 
-const MAX_CLIENT_ACCESS_EVENTS = 500;
+const MAX_CLIENT_ACCESS_EVENTS = 5000;
 
 export function useAccessStream(active: boolean) {
   const [enabled, setEnabled] = useState<boolean>(false);
@@ -30,7 +30,7 @@ export function useAccessStream(active: boolean) {
     const controller = new AbortController();
     setLoading(true);
 
-    fetch("/api/access/recent?limit=500", { signal: controller.signal })
+    fetch("/api/access/recent?limit=2000", { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
