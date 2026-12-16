@@ -38,6 +38,23 @@ export interface AccessEvent {
   duration: number;
 }
 
+export interface AccessIpGroup {
+  ip: string;
+  country: string | null;
+  city: string | null;
+  lat: number;
+  lon: number;
+  lastEpoch: number;
+  lastTimestamp: string;
+  latestEvent: AccessEvent;
+  hitCount: number;
+  okCount: number;
+  warnCount: number;
+  errorCount: number;
+  hosts: string[];
+  events: AccessEvent[];
+}
+
 export interface HomeLocation {
   lat: number;
   lon: number;

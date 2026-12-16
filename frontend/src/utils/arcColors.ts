@@ -1,4 +1,4 @@
-import type { AccessEvent, AttackEvent, VisualArc } from "../types";
+import type { AccessEvent, AccessIpGroup, AttackEvent, VisualArc } from "../types";
 
 export interface StatusColorSpec {
   color: string;
@@ -59,5 +59,26 @@ export function accessToVisualArc(evt: AccessEvent): VisualArc {
     badgeLabel: `${evt.status} ${evt.method}`,
     detail: `${evt.host}${evt.uri}`,
     timestamp: evt.timestamp,
+  };
+}
+
+export function accessGroupToVisualArc(group: AccessIpGroup): VisualArc {
+  const latest = group.latestEvent;
+  const spec = getAccessStatusColors(latest.status);
+  return {
+    id: group.ip,
+    lat: group.lat,
+    lon: group.lon,
+    ip: group.ip,
+    country: group.country,
+    city: group.city,
+    color: spec.color,
+    tailColor: spec.tailColor,
+    badgeLabel:
+      group.hitCount > 1
+        ? `${latest.status} ${latest.method} · ${group.hitCount}×`
+        : `${latest.status} ${latest.method}`,
+    detail: `${latest.host}${latest.uri}`,
+    timestamp: group.lastTimestamp,
   };
 }

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Activity, ShieldAlert } from "lucide-react";
 import { AccessFeed } from "./components/AccessFeed";
+import { AccessIpDetail } from "./components/AccessIpDetail";
 import { AttackFeed } from "./components/AttackFeed";
 import { FilterControls } from "./components/FilterControls";
 import { GlobeCanvas } from "./components/GlobeCanvas";
@@ -9,8 +10,8 @@ import { StatsPill } from "./components/StatsPill";
 import { useAccessStream } from "./hooks/useAccessStream";
 import { useAttackStream } from "./hooks/useAttackStream";
 import { usePreferences } from "./hooks/usePreferences";
-import type { ArrivalPulse, FocusTarget, VisualArc } from "./types";
-import { accessToVisualArc, attackToVisualArc } from "./utils/arcColors";
+import type { AccessIpGroup, ArrivalPulse, FocusTarget, VisualArc } from "./types";
+import { accessGroupToVisualArc, attackToVisualArc } from "./utils/arcColors";
 
 export default function App() {
   const {
@@ -42,9 +43,15 @@ export default function App() {
   // Fall back cleanly to THREATS mode if CADDY_LOG_PATH is not configured on backend
   const effectiveMode = accessStream.enabled ? appMode : "threats";
 
-  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [selectedThreatId, setSelectedThreatId] = useState<string | null>(null);
+  const [selectedAccessIp, setSelectedAccessIp] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const focusNonceRef = useRef(0);
+
+  const selectedIpGroup = useMemo(() => {
+    if (effectiveMode !== "access" || !selectedAccessIp) return null;
+    return accessStream.ipGroups.find((g) => g.ip === selectedAccessIp) ?? null;
+  }, [effectiveMode, selectedAccessIp, accessStream.ipGroups]);
 
   const threatVisualArcs = useMemo(
     () => threatArcEvents.map(attackToVisualArc),
@@ -52,12 +59,15 @@ export default function App() {
   );
 
   const accessVisualArcs = useMemo(
-    () => accessStream.activeAccessEvents.map(accessToVisualArc),
-    [accessStream.activeAccessEvents]
+    () => accessStream.activeIpGroups.map(accessGroupToVisualArc),
+    [accessStream.activeIpGroups]
   );
 
   const activeVisualArcs =
     effectiveMode === "access" ? accessVisualArcs : threatVisualArcs;
+
+  const activeSelectedId =
+    effectiveMode === "access" ? selectedAccessIp : selectedThreatId;
 
   const threatArrivalPulse = useMemo<ArrivalPulse | null>(() => {
     if (!threatLatestArrival) return null;
@@ -70,8 +80,7 @@ export default function App() {
   const activeArrivalPulse =
     effectiveMode === "access" ? accessStream.latestArrival : threatArrivalPulse;
 
-  const focusCoordinates = useCallback((id: string, lat: number, lon: number) => {
-    setSelectedEventId(id);
+  const flyToCoordinates = useCallback((lat: number, lon: number) => {
     focusNonceRef.current += 1;
     setFocusTarget({
       lat,
@@ -82,18 +91,36 @@ export default function App() {
   }, []);
 
   const handleSelectArc = useCallback(
-    (arc: VisualArc) => focusCoordinates(arc.id, arc.lat, arc.lon),
-    [focusCoordinates]
+    (arc: VisualArc) => {
+      if (effectiveMode === "access") {
+        setSelectedAccessIp(arc.ip);
+      } else {
+        setSelectedThreatId(arc.id);
+      }
+      flyToCoordinates(arc.lat, arc.lon);
+    },
+    [effectiveMode, flyToCoordinates]
   );
 
-  const handleSelectGeoEvent = useCallback(
-    (evt: { id: string; lat: number; lon: number }) =>
-      focusCoordinates(evt.id, evt.lat, evt.lon),
-    [focusCoordinates]
+  const handleSelectThreatEvent = useCallback(
+    (evt: { id: string; lat: number; lon: number }) => {
+      setSelectedThreatId(evt.id);
+      flyToCoordinates(evt.lat, evt.lon);
+    },
+    [flyToCoordinates]
+  );
+
+  const handleSelectAccessGroup = useCallback(
+    (group: AccessIpGroup) => {
+      setSelectedAccessIp(group.ip);
+      flyToCoordinates(group.lat, group.lon);
+    },
+    [flyToCoordinates]
   );
 
   const handleRecenterHome = useCallback(() => {
-    setSelectedEventId(null);
+    setSelectedThreatId(null);
+    setSelectedAccessIp(null);
     focusNonceRef.current += 1;
     setFocusTarget({
       lat: home.lat,
@@ -121,7 +148,7 @@ export default function App() {
           home={home}
           latestArrival={activeArrivalPulse}
           focusTarget={focusTarget}
-          selectedEventId={selectedEventId}
+          selectedEventId={activeSelectedId}
           animationsEnabled={animationsEnabled}
           onSelectArc={handleSelectArc}
         />
@@ -147,7 +174,8 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedEventId(null);
+                    setSelectedThreatId(null);
+                    setSelectedAccessIp(null);
                     setAppMode("threats");
                   }}
                   aria-pressed={effectiveMode === "threats"}
@@ -163,7 +191,8 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedEventId(null);
+                    setSelectedThreatId(null);
+                    setSelectedAccessIp(null);
                     setAppMode("access");
                   }}
                   aria-pressed={effectiveMode === "access"}
@@ -211,19 +240,28 @@ export default function App() {
           />
         </div>
 
-        <div className="flex items-end justify-start">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           {effectiveMode === "access" ? (
-            <AccessFeed
-              events={accessStream.feedEvents}
-              selectedEventId={selectedEventId}
-              onSelectEvent={handleSelectGeoEvent}
-              loading={accessStream.loading}
-            />
+            <>
+              <AccessFeed
+                groups={accessStream.ipGroups}
+                totalHits={accessStream.counts.total}
+                selectedIp={selectedAccessIp}
+                onSelectGroup={handleSelectAccessGroup}
+                loading={accessStream.loading}
+              />
+              {selectedIpGroup && (
+                <AccessIpDetail
+                  group={selectedIpGroup}
+                  onClose={() => setSelectedAccessIp(null)}
+                />
+              )}
+            </>
           ) : (
             <AttackFeed
               events={threatFeedEvents}
-              selectedEventId={selectedEventId}
-              onSelectEvent={handleSelectGeoEvent}
+              selectedEventId={selectedThreatId}
+              onSelectEvent={handleSelectThreatEvent}
               loading={threatLoading}
             />
           )}

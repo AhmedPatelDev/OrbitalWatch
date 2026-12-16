@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   AccessCounts,
   AccessEvent,
+  AccessIpGroup,
   AccessRecentResponse,
   ArrivalPulse,
   ConnectionStatus,
@@ -9,7 +10,6 @@ import type {
 import { getAccessStatusColors } from "../utils/arcColors";
 
 const MAX_CLIENT_ACCESS_EVENTS = 500;
-const ACCESS_FEED_LIMIT = 40;
 
 export function useAccessStream(active: boolean) {
   const [enabled, setEnabled] = useState<boolean>(false);
@@ -30,7 +30,7 @@ export function useAccessStream(active: boolean) {
     const controller = new AbortController();
     setLoading(true);
 
-    fetch("/api/access/recent?limit=100", { signal: controller.signal })
+    fetch("/api/access/recent?limit=500", { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
@@ -173,14 +173,66 @@ export function useAccessStream(active: boolean) {
     };
   }, [filteredEvents]);
 
-  const activeAccessEvents = useMemo(
-    () => filteredEvents.slice(0, maxArcs),
-    [filteredEvents, maxArcs]
-  );
+  const ipGroups = useMemo<AccessIpGroup[]>(() => {
+    const byIp = new Map<
+      string,
+      {
+        events: AccessEvent[];
+        hostsSet: Set<string>;
+        okCount: number;
+        warnCount: number;
+        errorCount: number;
+      }
+    >();
 
-  const feedEvents = useMemo(
-    () => filteredEvents.slice(0, ACCESS_FEED_LIMIT),
-    [filteredEvents]
+    for (const evt of filteredEvents) {
+      let bucket = byIp.get(evt.ip);
+      if (!bucket) {
+        bucket = {
+          events: [],
+          hostsSet: new Set<string>(),
+          okCount: 0,
+          warnCount: 0,
+          errorCount: 0,
+        };
+        byIp.set(evt.ip, bucket);
+      }
+      bucket.events.push(evt);
+      if (evt.host) bucket.hostsSet.add(evt.host);
+      if (evt.status >= 500) bucket.errorCount += 1;
+      else if (evt.status >= 400) bucket.warnCount += 1;
+      else bucket.okCount += 1;
+    }
+
+    const groups: AccessIpGroup[] = [];
+    for (const [ip, bucket] of byIp.entries()) {
+      bucket.events.sort((a, b) => b.epoch - a.epoch);
+      const latest = bucket.events[0];
+      groups.push({
+        ip,
+        country: latest.country,
+        city: latest.city,
+        lat: latest.lat,
+        lon: latest.lon,
+        lastEpoch: latest.epoch,
+        lastTimestamp: latest.timestamp,
+        latestEvent: latest,
+        hitCount: bucket.events.length,
+        okCount: bucket.okCount,
+        warnCount: bucket.warnCount,
+        errorCount: bucket.errorCount,
+        hosts: Array.from(bucket.hostsSet).sort(),
+        events: bucket.events,
+      });
+    }
+
+    groups.sort((a, b) => b.lastEpoch - a.lastEpoch);
+    return groups;
+  }, [filteredEvents]);
+
+  const activeIpGroups = useMemo(
+    () => ipGroups.slice(0, maxArcs),
+    [ipGroups, maxArcs]
   );
 
   return {
@@ -191,8 +243,8 @@ export function useAccessStream(active: boolean) {
     connectionStatus,
     loading,
     counts,
-    activeAccessEvents,
-    feedEvents,
+    ipGroups,
+    activeIpGroups,
     latestArrival,
   };
 }

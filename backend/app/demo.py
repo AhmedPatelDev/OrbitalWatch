@@ -162,19 +162,30 @@ _ACCESS_ROUTES: tuple[tuple[str, str, int, float], ...] = (
 )
 
 
+_RECURRING_DEMO_VISITORS: tuple[tuple[str, str, float, float, str], ...] = tuple(
+    (country, city, lat, lon, f"{prefix}.{10 + idx * 17}")
+    for idx, (country, city, lat, lon, prefix) in enumerate(_ORIGIN_HUBS[:14])
+)
+
+
 def generate_demo_access_event(epoch: Optional[float] = None) -> AccessEvent:
     """Create a realistic simulated Caddy HTTP access event."""
     ts = float(epoch if epoch is not None else time.time())
     seq = next(_ACCESS_DEMO_COUNTER)
-    country, city, base_lat, base_lon, ip_prefix = random.choice(_ORIGIN_HUBS)
-    ip = f"{ip_prefix}.{random.randint(2, 253)}"
 
-    lat = max(-85.0, min(85.0, round(base_lat + random.uniform(-0.35, 0.35), 4)))
-    lon = round(base_lon + random.uniform(-0.35, 0.35), 4)
-    if lon > 180.0:
-        lon -= 360.0
-    elif lon < -180.0:
-        lon += 360.0
+    if random.random() < 0.80:
+        country, city, base_lat, base_lon, ip = random.choice(_RECURRING_DEMO_VISITORS)
+        lat = base_lat
+        lon = base_lon
+    else:
+        country, city, base_lat, base_lon, ip_prefix = random.choice(_ORIGIN_HUBS)
+        ip = f"{ip_prefix}.{random.randint(2, 253)}"
+        lat = max(-85.0, min(85.0, round(base_lat + random.uniform(-0.35, 0.35), 4)))
+        lon = round(base_lon + random.uniform(-0.35, 0.35), 4)
+        if lon > 180.0:
+            lon -= 360.0
+        elif lon < -180.0:
+            lon += 360.0
 
     # Weight toward normal 2xx/3xx traffic with occasional 4xx probes and rare 5xx
     roll = random.random()
